@@ -1,3 +1,29 @@
+<?php
+session_start();
+// Security headers
+header("Content-Security-Policy: default-src 'self'; script-src 'self'");
+header("X-Content-Type-Options: nosniff");
+header("X-Frame-Options: DENY");
+
+$servername = "localhost";
+$username = "webapp_user"; // In production, use: getenv('DB_USER')
+$password = "change_me_in_production"; // In production, use: getenv('DB_PASS')
+$db = "1ccb8097d0e9ce9f154608be60224c7c";
+
+try {
+    $pdo = new PDO("mysql:host=$servername;dbname=$db;charset=utf8mb4", $username, $password, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_EMULATE_PREPARES => false,
+    ]);
+} catch (PDOException $e) {
+    // Log error server-side in production: error_log($e->getMessage());
+    die("A database error occurred. Please try again later.");
+}
+
+if (empty($_SESSION['csrf_token'])) {
+    $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+}
+?>
 <!DOCTYPE html>
 <html>
 <head>
@@ -12,45 +38,33 @@
 	</div>
 
 	<div align="center">
-	<form action="<?php $_SERVER['PHP_SELF']; ?>" method="post" >
+	<form action="<?php echo htmlspecialchars($_SERVER['PHP_SELF'], ENT_QUOTES, 'UTF-8'); ?>" method="post" >
 		<p>John -> Doe</p>
 		First name : <input type="text" name="firstname">
+		<input type="hidden" name="csrf_token" value="<?php echo $_SESSION['csrf_token']; ?>">
 		<input type="submit" name="submit" value="Submit">
 	</form>
 	</div>
 
+<?php
+	if (isset($_POST["submit"])) {
+		if (!hash_equals($_SESSION['csrf_token'], $_POST['csrf_token'] ?? '')) {
+			die("Invalid request.");
+		}
 
-<?php 
-	$servername = "localhost";
-	$username = "root";
-	$password = "";
-	$db = "1ccb8097d0e9ce9f154608be60224c7c";
+		$stmt = $pdo->prepare("SELECT lastname FROM users WHERE firstname = :firstname");
+		$stmt->execute(['firstname' => $_POST['firstname']]);
+		$results = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
-	// Create connection
-	$conn = mysqli_connect($servername,$username,$password,$db);
-
-	// Check connection
-	if (!$conn) {
-    	die("Connection failed: " . mysqli_connect_error());
-	} 
-	//echo "Connected successfully";
-	
-	if(isset($_POST["submit"])){
-		$firstname = $_POST["firstname"];
-		$sql = "SELECT lastname FROM users WHERE firstname='$firstname'";//String
-		$result = mysqli_query($conn,$sql);
-		
-		if (mysqli_num_rows($result) > 0) {
-        // output data of each row
-    		while($row = mysqli_fetch_assoc($result)) {
-       			echo $row["lastname"];
-       			echo "<br>";
-    		}
+		if (count($results) > 0) {
+			foreach ($results as $row) {
+				echo htmlspecialchars($row["lastname"], ENT_QUOTES, 'UTF-8');
+				echo "<br>";
+			}
 		} else {
-    		echo "0 results";
+			echo "0 results";
 		}
 	}
-	
- ?>
+?>
 </body>
 </html>
